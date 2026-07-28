@@ -1,29 +1,15 @@
-const { validationResult } = require('express-validator');
-const Slot = require('../models/Slot');
-const Center = require('../models/Center');
-const Booking = require('../models/Booking');
-const redisClient = require('../config/redis');
-const { getRedis } = require('../config/redis');
+const { validationResult } = require("express-validator");
+const Slot = require("../models/Slot");
+const Center = require("../models/Center");
+const Booking = require("../models/Booking");
+const redisClient = require("../config/redis");
 
-// In getSlotsByCenter controller:
-const redis = getRedis();
-
-// Check cache first
-const cacheKey = `slots:center:${centerId}:${date}`;
-const cached = await redis.get(cacheKey);
-if (cached) {
-  return res.json({ success: true, data: JSON.parse(cached), cache: 'HIT' });
-}
-
-// Cache miss — fetch from DB
-const slots = await Slot.find({ centerId, date });
-
-// Store in cache for 30 seconds
-await redis.setex(cacheKey, 30, JSON.stringify(slots));
-
-return res.json({ success: true, data: slots, cache: 'MISS' });
 const errorResponse = (res, status, message, errors = []) =>
-  res.status(status).json({ success: false, error: message, errors });
+  res.status(status).json({
+    success: false,
+    error: message,
+    errors,
+  });
 
 const parseDate = (value) => {
   const parsed = new Date(value);
@@ -31,108 +17,108 @@ const parseDate = (value) => {
   return parsed;
 };
 
+// Get slots by center
 exports.getSlotsByCenter = async (req, res) => {
-  const { centerId, date } = req.query;
-  if (!centerId || !date) {
-    return errorResponse(res, 400, 'centerId and date are required');
-  }
+  try {
+    const { centerId, date } = req.query;
 
-  const parsedDate = parseDate(date);
-  if (!parsedDate) {
-    return errorResponse(res, 400, 'Invalid date format');
-  }
-
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  if (parsedDate < today) {
-    return errorResponse(res, 400, 'Date must be today or in the future');
-  }
-
-  const cacheKey = `slots:center:${centerId}:${date}`;
-  const cached = await redisClient.get(cacheKey);
-
-  if (cached) {
-    return res.json({ success: true, data: JSON.parse(cached) });
-  }
-
-  const slots = await Slot.find({
-    centerId,
-    date: parsedDate,
-    status: { $in: ['available', 'full'] },
-  }).sort({ startTime: 1 });
-
-  await redisClient.set(cacheKey, JSON.stringify(slots), 'EX', 30);
-  return res.json({ success: true, data: slots });
-};
-
-exports.createSlot = async (req, res) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    return errorResponse(res, 400, 'Validation failed', errors.array());
-  }
-
-  const { centerId, date, startTime, endTime, capacity, type, basePrice } = req.body;
-  const parsedDate = parseDate(date);
-  if (!parsedDate) {
-    return errorResponse(res, 400, 'Invalid date format');
-  }
-
-  const center = await Center.findOne({ _id: centerId, isActive: true });
-  if (!center) {
-    return errorResponse(res, 404, 'Center not found or inactive');
-  }
-
-  const duplicate = await Slot.findOne({ centerId, date: parsedDate, startTime });
-  if (duplicate) {
-    return errorResponse(res, 409, 'Duplicate slot exists for this center, date, and startTime');
-  }
-
-  const slot = await Slot.create({
-    centerId,
-    date: parsedDate,
-    startTime,
-    endTime,
-    capacity,
-    basePrice,
-    currentPrice: basePrice,
-    type,
-  });
-
-  await redisClient.del(`slots:center:${centerId}:${date}`);
-  return res.status(201).json({ success: true, data: slot });
-};
-
-exports.createBulkSlots = async (req, res) => {
-  const { slots } = req.body;
-  if (!Array.isArray(slots) || slots.length === 0) {
-    return errorResponse(res, 400, 'slots array is required');
-  }
-
-  const createdSlots = [];
-  const cacheKeysToInvalidate = new Set();
-
-  for (const slotData of slots) {
-    const { centerId, date, startTime, endTime, capacity, type, basePrice } = slotData;
-    if (!centerId || !date || !startTime || !endTime || !capacity || !type || !basePrice) {
-      return errorResponse(res, 400, 'Each slot must include centerId, date, startTime, endTime, capacity, type, and basePrice');
+    if (!centerId || !date) {
+      return errorResponse(res, 400, "centerId and date are required");
     }
 
     const parsedDate = parseDate(date);
+
     if (!parsedDate) {
-      return errorResponse(res, 400, `Invalid date format for slot with centerId ${centerId}`);
+      return errorResponse(res, 400, "Invalid date format");
     }
 
-    const center = await Center.findOne({ _id: centerId, isActive: true });
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    if (parsedDate < today) {
+      return errorResponse(res, 400, "Date must be today or in the future");
+    }
+
+    const cacheKey = `slots:center:${centerId}:${date}`;
+
+    const cached = await redisClient.get(cacheKey);
+
+    if (cached) {
+      res.set("X-Cache", "HIT");
+      return res.json({
+        success: true,
+        data: JSON.parse(cached),
+      });
+    }
+
+    const slots = await Slot.find({
+      centerId,
+      date: parsedDate,
+      status: { $in: ["available", "full"] },
+    }).sort({ startTime: 1 });
+
+    await redisClient.setEx(cacheKey, 30, JSON.stringify(slots));
+
+    res.set("X-Cache", "MISS");
+
+    return res.json({
+      success: true,
+      data: slots,
+    });
+  } catch (err) {
+    return errorResponse(res, 500, err.message);
+  }
+};
+
+// Create single slot
+exports.createSlot = async (req, res) => {
+  try {
+    const errors = validationResult(req);
+
+    if (!errors.isEmpty()) {
+      return errorResponse(res, 400, "Validation failed", errors.array());
+    }
+
+    const {
+      centerId,
+      date,
+      startTime,
+      endTime,
+      capacity,
+      type,
+      basePrice,
+    } = req.body;
+
+    const parsedDate = parseDate(date);
+
+    if (!parsedDate) {
+      return errorResponse(res, 400, "Invalid date format");
+    }
+
+    const center = await Center.findOne({
+      _id: centerId,
+      isActive: true,
+    });
+
     if (!center) {
-      return errorResponse(res, 404, `Center not found or inactive for centerId ${centerId}`);
+      return errorResponse(res, 404, "Center not found or inactive");
     }
 
-    const duplicate = await Slot.findOne({ centerId, date: parsedDate, startTime });
+    const duplicate = await Slot.findOne({
+      centerId,
+      date: parsedDate,
+      startTime,
+    });
+
     if (duplicate) {
-      return errorResponse(res, 409, `Duplicate slot exists for centerId ${centerId} on ${date} at ${startTime}`);
+      return errorResponse(
+        res,
+        409,
+        "Duplicate slot exists for this center, date and start time"
+      );
     }
 
-    createdSlots.push({
+    const slot = await Slot.create({
       centerId,
       date: parsedDate,
       startTime,
@@ -142,11 +128,121 @@ exports.createBulkSlots = async (req, res) => {
       basePrice,
       currentPrice: basePrice,
     });
-    cacheKeysToInvalidate.add(`slots:center:${centerId}:${date}`);
+
+    await redisClient.del(`slots:center:${centerId}:${date}`);
+
+    return res.status(201).json({
+      success: true,
+      data: slot,
+    });
+  } catch (err) {
+    return errorResponse(res, 500, err.message);
   }
+};
 
-  const inserted = await Slot.insertMany(createdSlots);
-  await Promise.all(Array.from(cacheKeysToInvalidate).map((key) => redisClient.del(key)));
+// Create bulk slots
+exports.createBulkSlots = async (req, res) => {
+  try {
+    const { slots } = req.body;
 
-  return res.status(201).json({ success: true, data: { createdCount: inserted.length } });
+    if (!Array.isArray(slots) || slots.length === 0) {
+      return errorResponse(res, 400, "slots array is required");
+    }
+
+    const createdSlots = [];
+    const cacheKeys = new Set();
+
+    for (const slotData of slots) {
+      const {
+        centerId,
+        date,
+        startTime,
+        endTime,
+        capacity,
+        type,
+        basePrice,
+      } = slotData;
+
+      if (
+        !centerId ||
+        !date ||
+        !startTime ||
+        !endTime ||
+        !capacity ||
+        !type ||
+        !basePrice
+      ) {
+        return errorResponse(
+          res,
+          400,
+          "Each slot must include centerId, date, startTime, endTime, capacity, type and basePrice"
+        );
+      }
+
+      const parsedDate = parseDate(date);
+
+      if (!parsedDate) {
+        return errorResponse(
+          res,
+          400,
+          `Invalid date format for center ${centerId}`
+        );
+      }
+
+      const center = await Center.findOne({
+        _id: centerId,
+        isActive: true,
+      });
+
+      if (!center) {
+        return errorResponse(
+          res,
+          404,
+          `Center not found or inactive for ${centerId}`
+        );
+      }
+
+      const duplicate = await Slot.findOne({
+        centerId,
+        date: parsedDate,
+        startTime,
+      });
+
+      if (duplicate) {
+        return errorResponse(
+          res,
+          409,
+          `Duplicate slot exists for ${centerId} on ${date} at ${startTime}`
+        );
+      }
+
+      createdSlots.push({
+        centerId,
+        date: parsedDate,
+        startTime,
+        endTime,
+        capacity,
+        type,
+        basePrice,
+        currentPrice: basePrice,
+      });
+
+      cacheKeys.add(`slots:center:${centerId}:${date}`);
+    }
+
+    const inserted = await Slot.insertMany(createdSlots);
+
+    await Promise.all(
+      [...cacheKeys].map((key) => redisClient.del(key))
+    );
+
+    return res.status(201).json({
+      success: true,
+      data: {
+        createdCount: inserted.length,
+      },
+    });
+  } catch (err) {
+    return errorResponse(res, 500, err.message);
+  }
 };

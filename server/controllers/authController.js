@@ -2,26 +2,10 @@ const { validationResult } = require('express-validator');
 const User = require('../models/User');
 const { generateAccessToken } = require('../utils/generateToken');
 
-const buildErrorResponse = (message, errors = []) => ({ success: false, error: message, errors });
-const { getRedis } = require('../config/redis');
+const buildErrorResponse = (message, errors = []) => ({ 
+  success: false, error: message, errors 
+});
 
-// In getSlotsByCenter controller:
-const redis = getRedis();
-
-// Check cache first
-const cacheKey = `slots:center:${centerId}:${date}`;
-const cached = redis.get(cacheKey);
-if (cached) {
-  return res.json({ success: true, data: JSON.parse(cached), cache: 'HIT' });
-}
-
-// Cache miss — fetch from DB
-const slots = await Slot.find({ centerId, date });
-
-// Store in cache for 30 seconds
-await redis.setex(cacheKey, 30, JSON.stringify(slots));
-
-return res.json({ success: true, data: slots, cache: 'MISS' });
 exports.register = async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
@@ -44,7 +28,10 @@ exports.register = async (req, res) => {
     return res.status(409).json(buildErrorResponse('Email already registered', []));
   }
 
-  const membershipExpiry = requestedType === 'vip' ? new Date(Date.now() + 365 * 24 * 60 * 60 * 1000) : null;
+  const membershipExpiry = requestedType === 'vip' 
+    ? new Date(Date.now() + 365 * 24 * 60 * 60 * 1000) 
+    : null;
+
   const user = await User.create({
     name,
     email: normalizedEmail,

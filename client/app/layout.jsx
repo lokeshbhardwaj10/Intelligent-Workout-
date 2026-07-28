@@ -1,6 +1,6 @@
 import { AuthProvider } from '../context/AuthContext';
 import { SocketProvider } from '../context/SocketContext';
-import '../styles/globals.css';
+import './global.css';
 import Navbar from '../components/Navbar';
 
 export const metadata = {

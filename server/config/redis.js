@@ -8,7 +8,25 @@ function createFallback() {
       store.set(key, value);
       return 'OK';
     },
-    del: async (key) => (store.delete(key) ? 1 : 0),
+    setEx: async (key, ttl, value) => {
+      store.set(key, value);
+      setTimeout(() => store.delete(key), ttl * 1000);
+      return 'OK';
+    },
+    setex: async (key, ttl, value) => {
+      store.set(key, value);
+      setTimeout(() => store.delete(key), ttl * 1000);
+      return 'OK';
+    },
+    del: async (...keys) => {
+      let count = 0;
+      keys.flat().forEach(k => { if (store.delete(k)) count++; });
+      return count;
+    },
+    keys: async (pattern) => {
+      const prefix = pattern.replace('*', '');
+      return [...store.keys()].filter(k => k.startsWith(prefix));
+    },
     on: () => {},
     connect: async () => {},
     quit: async () => {},
@@ -41,13 +59,16 @@ if (!process.env.REDIS_URL || process.env.REDIS_URL === 'DISABLE') {
 }
 
 const redisClient = {
-  get: (...args) => innerClient.get(...args),
-  set: (...args) => innerClient.set(...args),
-  del: (...args) => innerClient.del(...args),
-  on: (...args) => innerClient.on && innerClient.on(...args),
+  get:     (...args) => innerClient.get(...args),
+  set:     (...args) => innerClient.set(...args),
+  setEx:   (...args) => innerClient.setex(...args),
+  setex:   (...args) => innerClient.setex(...args),
+  del:     (...args) => innerClient.del(...args),
+  keys:    (...args) => innerClient.keys(...args),
+  on:      (...args) => innerClient.on && innerClient.on(...args),
   connect: (...args) => innerClient.connect && innerClient.connect(...args),
-  quit: (...args) => innerClient.quit && innerClient.quit(...args),
-  raw: () => innerClient,
+  quit:    (...args) => innerClient.quit && innerClient.quit(...args),
+  raw:     () => innerClient,
 };
 
 module.exports = redisClient;

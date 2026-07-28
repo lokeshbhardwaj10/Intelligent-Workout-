@@ -3,25 +3,6 @@ const User = require('../models/User');
 const Center = require('../models/Center');
 const Slot = require('../models/Slot');
 const Booking = require('../models/Booking');
-const { getRedis } = require('../config/redis');
-
-// In getSlotsByCenter controller:
-const redis = getRedis();
-
-// Check cache first
-const cacheKey = `slots:center:${centerId}:${date}`;
-const cached = await redis.get(cacheKey);
-if (cached) {
-  return res.json({ success: true, data: JSON.parse(cached), cache: 'HIT' });
-}
-
-// Cache miss — fetch from DB
-const slots = await Slot.find({ centerId, date });
-
-// Store in cache for 30 seconds
-await redis.setex(cacheKey, 30, JSON.stringify(slots));
-
-return res.json({ success: true, data: slots, cache: 'MISS' });
 
 const parseDate = (value) => {
   const date = new Date(value);
