@@ -9,7 +9,11 @@ import BookingCard from '../../../../components/BookingCard';
 import { useAuth } from '../../../../context/AuthContext';
 import Spinner from '../../../../components/ui/Spinner';
 
-const formatToday = () => new Date().toISOString().slice(0, 10);
+const formatToday = () => {
+  const today = new Date();
+  today.setMinutes(today.getMinutes() - today.getTimezoneOffset());
+  return today.toISOString().slice(0, 10);
+};
 
 const formatDateReadable = (dateString) => {
   const date = new Date(dateString);

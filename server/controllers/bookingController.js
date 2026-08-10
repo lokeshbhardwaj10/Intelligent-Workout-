@@ -168,9 +168,9 @@ exports.cancelBooking = async (req, res) => {
       });
     }
 
-    const slotDateTime = new Date(
-      `${booking.date.toISOString().split("T")[0]}T${booking.slotStartTime}:00Z`
-    );
+    const slotDateTime = new Date(booking.date);
+    const [hours, minutes] = booking.slotStartTime.split(':').map(Number);
+    slotDateTime.setUTCHours(hours, minutes, 0, 0);
 
     const twoHoursFromNow = new Date(
       Date.now() + 2 * 60 * 60 * 1000

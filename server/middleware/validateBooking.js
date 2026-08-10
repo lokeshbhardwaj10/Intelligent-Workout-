@@ -14,7 +14,10 @@ const validateBooking = async (req, res, next) => {
     return res.status(400).json({ success: false, error: 'This slot is fully booked', errors: [] });
   }
 
-  const slotDateTime = new Date(`${slot.date.toISOString().split('T')[0]}T${slot.startTime}:00Z`);
+  const slotDateTime = new Date(slot.date);
+  const [hours, minutes] = slot.startTime.split(':').map(Number);
+  slotDateTime.setUTCHours(hours, minutes, 0, 0);
+
   if (slotDateTime < new Date()) {
     return res.status(400).json({ success: false, error: 'Cannot book a past slot', errors: [] });
   }

@@ -12,6 +12,11 @@ const errorResponse = (res, status, message, errors = []) =>
   });
 
 const parseDate = (value) => {
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const [year, month, day] = value.split('-').map(Number);
+    return new Date(Date.UTC(year, month - 1, day));
+  }
+
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return null;
   return parsed;
@@ -51,9 +56,21 @@ exports.getSlotsByCenter = async (req, res) => {
       });
     }
 
+    const utcStartOfDay = new Date(Date.UTC(
+      parsedDate.getUTCFullYear(),
+      parsedDate.getUTCMonth(),
+      parsedDate.getUTCDate()
+    ));
+
+    const utcNextDay = new Date(utcStartOfDay);
+    utcNextDay.setUTCDate(utcNextDay.getUTCDate() + 1);
+
     const slots = await Slot.find({
       centerId,
-      date: parsedDate,
+      date: {
+        $gte: utcStartOfDay,
+        $lt: utcNextDay,
+      },
       status: { $in: ["available", "full"] },
     }).sort({ startTime: 1 });
 
