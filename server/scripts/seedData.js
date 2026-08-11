@@ -19,9 +19,11 @@ const connectDB = async () => {
 
 const createDate = (daysFromToday) => {
   const date = new Date();
-  date.setUTCDate(date.getUTCDate() + daysFromToday);
-  date.setUTCHours(0, 0, 0, 0);
-  return date;
+  return new Date(Date.UTC(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate() + daysFromToday
+  ));
 };
 
 const buildSlotTemplates = (centerId, date) => [
@@ -121,8 +123,9 @@ const seedData = async () => {
   }
 
   let slotCount = 0;
+  const centersForSlots = await Center.find({ isActive: true });
 
-  for (const center of createdCenters) {
+  for (const center of centersForSlots) {
     for (let offset = 0; offset < 7; offset += 1) {
       const date = createDate(offset);
       const slotTemplates = buildSlotTemplates(center._id, date);

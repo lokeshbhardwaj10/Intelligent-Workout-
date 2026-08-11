@@ -1,9 +1,15 @@
 const Booking = require('../models/Booking');
 const Slot = require('../models/Slot');
+const { validationResult } = require('express-validator');
 
 const buildError = (status, message) => ({ status, body: { success: false, error: message, errors: [] } });
 
 const validateBooking = async (req, res, next) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ success: false, error: 'Validation failed', errors: errors.array() });
+  }
+
   const { slotId } = req.body;
   const slot = await Slot.findById(slotId);
   if (!slot) {

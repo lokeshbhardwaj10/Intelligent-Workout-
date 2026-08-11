@@ -1,3 +1,7 @@
+const { sendBookingConfirmation, sendBookingCancellation } = require('../services/emailService');
+const User = require('../models/User');
+const Center = require('../models/Center');
+
 const Booking = require("../models/Booking");
 const Slot = require("../models/Slot");
 const redisClient = require("../config/redis");
@@ -57,6 +61,11 @@ exports.createBooking = async (req, res) => {
       pricePaid: updatedSlot.currentPrice,
     });
 
+    const slotDate = updatedSlot.date.toISOString().split('T')[0];
+    await redisClient.del(
+      `slots:center:${updatedSlot.centerId}:${slotDate}`
+    );
+
     // Invalidate user's booking cache
     const pattern = `user:bookings:${req.user.userId}`;
     const keys = await redisClient.keys(`${pattern}*`);
@@ -80,6 +89,13 @@ exports.createBooking = async (req, res) => {
     } catch (err) {
       console.warn("Socket emit failed:", err.message);
     }
+
+    // Send confirmation email (non-blocking)
+    const [user, center] = await Promise.all([
+      User.findById(req.user.userId).select('name email'),
+      Center.findById(updatedSlot.centerId).select('name address'),
+    ]);
+    sendBookingConfirmation(user, booking, center);
 
     return res.status(201).json({
       success: true,
@@ -186,6 +202,13 @@ exports.cancelBooking = async (req, res) => {
 
     booking.status = "cancelled";
     await booking.save();
+
+    // Send cancellation email (non-blocking)
+    const [user, center] = await Promise.all([
+      User.findById(req.user.userId).select('name email'),
+      Center.findById(booking.centerId).select('name address'),
+    ]);
+    sendBookingCancellation(user, booking, center);
 
     // Invalidate cached booking lists for this user
     const pattern = `user:bookings:${req.user.userId}`;

@@ -1,8 +1,41 @@
+const { sendExpiryWarning } = require('./emailService');
+const User = require('../models/User');
+const Center = require('../models/Center');
 const cron = require('node-cron');
 const Slot = require('../models/Slot');
 const Booking = require('../models/Booking');
 const redisClient = require('../config/redis');
 const { calculateCurrentPrice, calculateSurgeMultiplier } = require('./surgeService');
+
+
+// Expiry WARNING — runs every minute, warns 10 minutes before slot
+cron.schedule('* * * * *', async () => {
+  const now = new Date();
+  const tenMinutesFromNow = new Date(now.getTime() + 10 * 60 * 1000);
+  const elevenMinutesFromNow = new Date(now.getTime() + 11 * 60 * 1000);
+
+  const bookings = await Booking.find({
+    status: 'confirmed',
+    checkedIn: false,
+    warningSent: { $ne: true }, // don't send twice
+  }).populate('userId', 'name email').populate('centerId', 'name address');
+
+  for (const booking of bookings) {
+    // Build slot datetime
+    const slotDateTime = new Date(
+      `${booking.date.toISOString().split('T')[0]}T${booking.slotStartTime}:00Z`
+    );
+
+    // If slot starts between 10-11 minutes from now
+    if (slotDateTime >= tenMinutesFromNow && slotDateTime < elevenMinutesFromNow) {
+      sendExpiryWarning(booking.userId, booking, booking.centerId);
+      await Booking.findByIdAndUpdate(booking._id, { warningSent: true });
+    }
+  }
+});
+
+
+
 
 const parseDateTime = (date, timeString) => {
   const isoDate = date.toISOString().split('T')[0];

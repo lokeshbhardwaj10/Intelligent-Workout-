@@ -12,10 +12,12 @@ const bookingSchema = new mongoose.Schema({
   pricePaid: { type: Number, required: true },
   checkedIn: { type: Boolean, default: false },
   checkedInAt: { type: Date },
+  warningSent: { type: Boolean, default: false },
   cancellationReason: { type: String },
 }, { timestamps: true });
 
 bookingSchema.index({ userId: 1, centerId: 1, date: 1 });
 bookingSchema.index({ status: 1 });
+
 
 module.exports = mongoose.model('Booking', bookingSchema);
